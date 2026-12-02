@@ -1,29 +1,6 @@
 {
-  "count": 303,
+  "count": 304,
   "entries": [
-    {
-      "localTime": "Mon Nov 23 2026 11:11:56 GMT+0000 (GMT)",
-      "timestamp": "2026-11-23T11:11:56.577Z",
-      "ip": "34.123.170.104",
-      "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.6422.60 Safari/537.36 Edge/12.246",
-      "language": "en-US",
-      "languages": "en-US",
-      "platform": "Linux x86_64",
-      "vendor": "Google Inc.",
-      "hardwareConcurrency": 16,
-      "deviceMemory": 8,
-      "maxTouchPoints": 0,
-      "cookieEnabled": true,
-      "onLine": true,
-      "screen": "800x600",
-      "availScreen": "800x600",
-      "colorDepth": 24,
-      "pixelRatio": 1,
-      "timezone": "Etc/Unknown",
-      "timezoneOffset": 0,
-      "pageUrl": "https://kyxbx.pages.dev/",
-      "referrer": ""
-    },
     {
       "localTime": "Mon Nov 23 2026 11:12:07 GMT+0000 (Coordinated Universal Time)",
       "timestamp": "2026-11-23T11:12:07.215Z",
@@ -459,6 +436,29 @@
       "timezone": "UTC",
       "timezoneOffset": 0,
       "pageUrl": "https://kyxbx.pages.dev/",
+      "referrer": ""
+    },
+    {
+      "localTime": "Wed Dec 02 2026 21:40:14 GMT+0800 (中国标准时间)",
+      "timestamp": "2026-12-02T13:40:14.033Z",
+      "ip": "",
+      "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36 Edg/158.0.0.0",
+      "language": "zh-CN",
+      "languages": "zh-CN,en,en-GB,en-US",
+      "platform": "Win32",
+      "vendor": "Google Inc.",
+      "hardwareConcurrency": 12,
+      "deviceMemory": 16,
+      "maxTouchPoints": 20,
+      "cookieEnabled": true,
+      "onLine": true,
+      "screen": "1920x1080",
+      "availScreen": "1920x1040",
+      "colorDepth": 24,
+      "pixelRatio": 0.6666666865348816,
+      "timezone": "Asia/Shanghai",
+      "timezoneOffset": -480,
+      "pageUrl": "https://kyxbx.pages.dev/fike",
       "referrer": ""
     }
   ]
