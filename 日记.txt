@@ -1,29 +1,6 @@
 {
-  "count": 304,
+  "count": 305,
   "entries": [
-    {
-      "localTime": "Mon Nov 23 2026 11:12:07 GMT+0000 (Coordinated Universal Time)",
-      "timestamp": "2026-11-23T11:12:07.215Z",
-      "ip": "205.169.39.148",
-      "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/79.0.3945.79 Safari/537.36",
-      "language": "en-US",
-      "languages": "en-US",
-      "platform": "Linux x86_64",
-      "vendor": "Google Inc.",
-      "hardwareConcurrency": 40,
-      "deviceMemory": 8,
-      "maxTouchPoints": 0,
-      "cookieEnabled": true,
-      "onLine": true,
-      "screen": "1024x1024",
-      "availScreen": "1024x1024",
-      "colorDepth": 24,
-      "pixelRatio": 1,
-      "timezone": "UTC",
-      "timezoneOffset": 0,
-      "pageUrl": "https://kyxbx.pages.dev/",
-      "referrer": ""
-    },
     {
       "localTime": "Mon Nov 23 2026 11:12:56 GMT+0000 (GMT)",
       "timestamp": "2026-11-23T11:12:56.696Z",
@@ -460,6 +437,29 @@
       "timezoneOffset": -480,
       "pageUrl": "https://kyxbx.pages.dev/fike",
       "referrer": ""
+    },
+    {
+      "localTime": "Thu Dec 03 2026 16:33:18 GMT+0800 (中国标准时间)",
+      "timestamp": "2026-12-03T08:33:18.909Z",
+      "ip": "",
+      "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.0.0 Safari/537.36 NetType/WIFI MicroMessenger/7.0.20.1781(0x6700143B) WindowsWechat(0x63090a13) UnifiedPCWindowsWechat(0xf2542035) XWEB/26513 Flue",
+      "language": "zh-CN",
+      "languages": "zh-CN,zh",
+      "platform": "Win32",
+      "vendor": "Google Inc.",
+      "hardwareConcurrency": 18,
+      "deviceMemory": 32,
+      "maxTouchPoints": 10,
+      "cookieEnabled": true,
+      "onLine": true,
+      "screen": "1560x1040",
+      "availScreen": "1560x992",
+      "colorDepth": 24,
+      "pixelRatio": 2,
+      "timezone": "Asia/Shanghai",
+      "timezoneOffset": -480,
+      "pageUrl": "https://kyxbx.pages.dev/",
+      "referrer": "https://weixin110.qq.com/"
     }
   ]
 }
