@@ -201,7 +201,7 @@
 function $(id) { return document.getElementById(id); }
 
 /* ==================== 状态 ==================== */
-var excludeSet  = new Set();   // 学号.txt 里要排除的学号
+var weightMap   = new Map();   // 学号 -> 权重（权重越大越晚被抽到）
 var drawnSet    = new Set();   // 本周期内已抽中的数字
 var rolling     = false;
 var rollTimer   = null;
@@ -212,10 +212,16 @@ var timeoutMs   = 700;
 var avoidRepeat = true;
 var POOL_LIMIT  = 200000;      // 范围内数字个数不超过此值时建池，绝对公平
 
-/* ==================== 学号文件解析 ==================== */
-function parseExcludeText(text) {
-	var set = new Set();
-	if (!text) return set;
+/* ==================== 学号文件解析（学号 + 权重） ==================== */
+/* 每行格式：  学号 权重
+   例：  36 9
+         37 5
+   权重越大，越靠后才会被抽到。
+   也支持区间写法：2023001-2023050 5
+   未写权重时按行号作为默认权重。 */
+function parseWeightText(text) {
+	var map = new Map();
+	if (!text) return map;
 
 	// 全角数字转半角
 	text = text.replace(/[０-９]/g, function (ch) {
@@ -224,34 +230,52 @@ function parseExcludeText(text) {
 	// 去 BOM
 	text = text.replace(/^\uFEFF/, '');
 
-	var tokens = text.split(/[\s,，、;；|]+/);
-	for (var i = 0; i < tokens.length; i++) {
-		var tok = tokens[i].trim();
-		if (!tok) continue;
+	var lines = text.split(/\r?\n/);
+	var seq = 0;   // 行序号，作为缺省权重
 
-		// 支持 2023001-2023050 区间写法
-		var m = tok.match(/^(\d+)\s*[-~至]\s*(\d+)$/);
+	for (var i = 0; i < lines.length; i++) {
+		var line = lines[i].trim();
+		if (!line) continue;
+		if (line.charAt(0) === '#' || line.slice(0, 2) === '//') continue;  // 注释行
+
+		var toks = line.split(/[\s,，、;；|]+/).filter(function (t) { return t !== ''; });
+		if (!toks.length) continue;
+
+		var idTok = toks[0];
+		var weight = null;
+		// 第二个 token 为纯数字时视作权重
+		if (toks.length >= 2 && /^\d+(\.\d+)?$/.test(toks[1])) {
+			weight = parseFloat(toks[1]);
+		}
+
+		// 区间写法 2023001-2023050
+		var m = idTok.match(/^(\d+)\s*[-~至]\s*(\d+)$/);
 		if (m) {
 			var a = parseInt(m[1], 10), b = parseInt(m[2], 10);
 			if (a > b) { var t = a; a = b; b = t; }
 			if (b - a > 200000) continue;   // 防止误写导致卡死
-			for (var n = a; n <= b; n++) set.add(n);
+			for (var n = a; n <= b; n++) {
+				seq++;
+				map.set(n, weight === null ? seq : weight);
+			}
 			continue;
 		}
+
 		// 纯数字学号
-		if (/^\d+$/.test(tok)) {
-			var v = parseInt(tok, 10);
-			if (!isNaN(v)) set.add(v);
+		if (/^\d+$/.test(idTok)) {
+			seq++;
+			var v = parseInt(idTok, 10);
+			if (!isNaN(v)) map.set(v, weight === null ? seq : weight);
 		}
 		// 其它格式（含字母的学号）无法与数字对应，忽略
 	}
-	return set;
+	return map;
 }
 
 function applyExclude(text) {
-	excludeSet = parseExcludeText(text);
+	weightMap = parseWeightText(text);
 	var st = document.getElementById('exclude-manual-status');
-	if (st) st.textContent = '（已载入 ' + excludeSet.size + ' 个学号）';
+	if (st) st.textContent = '（已载入 ' + weightMap.size + ' 个学号）';
 	drawnSet.clear();
 	updateNotes();
 }
@@ -281,7 +305,8 @@ function showManualPrompt() {
 	div.id = 'exclude-manual';
 	div.style.cssText = 'max-width:540px;margin:1em 0;padding:8px 10px;' +
 		'background:#fff8e6;border-left:2px solid #fa0;font-size:14px;line-height:1.8;';
-	div.innerHTML = '无法自动读取同目录的“学号.txt”，请手动选择该文件（其中的学号将不会被抽到）：<br>' +
+	div.innerHTML = '无法自动读取同目录的“学号.txt”，请手动选择该文件' +
+		'（格式：每行“学号 权重”，权重越大越晚被抽到；这些学号会被延后抽取）：<br>' +
 		'<input type="file" id="exclude-file" accept=".txt,text/plain"> ' +
 		'<span id="exclude-manual-status" style="color:#060;"></span>';
 	notes.parentNode.insertBefore(div, notes.nextSibling);
@@ -314,39 +339,82 @@ function parseRange(str) {
 	return null;
 }
 
-function countExcludedInRange(min, max) {
-	var c = 0;
-	excludeSet.forEach(function (v) {
-		if (v >= min && v <= max) c++;
-	});
-	return c;
-}
-
 /* ==================== 抽取核心 ==================== */
+/* 规则：
+   1) 普通数字（不在学号文件里的）优先抽取，全部抽完后；
+   2) 才开始抽学号文件里的数字，按权重从小到大依次抽取，权重越大越靠后；
+   3) 权重相同时随机；
+   4) 关闭“周期内不重复”时退化为完全随机（否则永远抽不到延后的数字）。 */
 function pickRandom(min, max) {
 	var total = max - min + 1;
 	if (total <= 0) return null;
 
-	// 小范围：直接建池，绝对公平
-	if (total <= POOL_LIMIT) {
-		var pool = [];
-		for (var n = min; n <= max; n++) {
-			if (excludeSet.has(n)) continue;               // 学号，永不抽取
-			if (avoidRepeat && drawnSet.has(n)) continue;  // 本周期已抽过
-			pool.push(n);
-		}
-		if (pool.length === 0) return null;
-		return pool[Math.floor(Math.random() * pool.length)];
+	// 关闭去重：纯随机
+	if (!avoidRepeat) {
+		return min + Math.floor(Math.random() * total);
 	}
 
-	// 超大范围：拒绝采样
-	for (var i = 0; i < 3000; i++) {
+	// 小范围：直接建池，绝对公平
+	if (total <= POOL_LIMIT) {
+		var normal = [];     // 普通数字
+		var delayed = [];    // 延后数字 {v, w}
+
+		for (var n = min; n <= max; n++) {
+			if (drawnSet.has(n)) continue;
+			var w = weightMap.get(n);
+			if (w !== undefined) delayed.push({ v: n, w: w });
+			else normal.push(n);
+		}
+
+		// 先抽普通数字
+		if (normal.length) {
+			return normal[Math.floor(Math.random() * normal.length)];
+		}
+
+		// 普通数字抽完，再按权重从小到大抽
+		if (delayed.length) {
+			var minW = Infinity;
+			for (var i = 0; i < delayed.length; i++) {
+				if (delayed[i].w < minW) minW = delayed[i].w;
+			}
+			var cands = [];
+			for (var j = 0; j < delayed.length; j++) {
+				if (delayed[j].w === minW) cands.push(delayed[j].v);
+			}
+			return cands[Math.floor(Math.random() * cands.length)];
+		}
+
+		return null;
+	}
+
+	// 超大范围：先在普通数字里拒绝采样
+	var tries = 0;
+	while (tries++ < 3000) {
 		var r = min + Math.floor(Math.random() * total);
-		if (excludeSet.has(r)) continue;
-		if (avoidRepeat && drawnSet.has(r)) continue;
+		if (drawnSet.has(r)) continue;
+		if (weightMap.has(r)) continue;
 		return r;
 	}
+
+	// 普通数字抽不出来时，从延后池取权重最小者
+	var bestW = Infinity, best = [];
+	weightMap.forEach(function (w, v) {
+		if (v < min || v > max) return;
+		if (drawnSet.has(v)) return;
+		if (w < bestW) { bestW = w; best = [v]; }
+		else if (w === bestW) best.push(v);
+	});
+	if (best.length) return best[Math.floor(Math.random() * best.length)];
+
 	return null;
+}
+
+function countDrawnInRange(min, max) {
+	var c = 0;
+	drawnSet.forEach(function (v) {
+		if (v >= min && v <= max) c++;
+	});
+	return c;
 }
 
 function nextNumber(min, max) {
@@ -355,8 +423,8 @@ function nextNumber(min, max) {
 	if (!avoidRepeat) return null;
 
 	var total = max - min + 1;
-	var excl = countExcludedInRange(min, max);
-	if (total - excl > 0) {
+	var drawn = countDrawnInRange(min, max);
+	if (total - drawn > 0) {
 		if (confirm('本轮 ' + min + ' ~ ' + max + ' 范围内可抽的数字已经全部抽完了。\n是否重置已抽记录，重新开始一轮？')) {
 			drawnSet.clear();
 			updateNotes();
@@ -369,11 +437,8 @@ function nextNumber(min, max) {
 /* ==================== 滚动 / 停止 ==================== */
 function randomDisplay(min, max) {
 	var total = max - min + 1;
-	for (var i = 0; i < 60; i++) {
-		var n = min + Math.floor(Math.random() * total);
-		if (!excludeSet.has(n)) return n;
-	}
-	return min;
+	if (total <= 0) return min;
+	return min + Math.floor(Math.random() * total);
 }
 
 function toggleRoll() {
@@ -382,13 +447,6 @@ function toggleRoll() {
 	var range = parseRange($('num').value);
 	if (!range) {
 		alert('请输入正确的数字范围，例如：1-999');
-		return;
-	}
-
-	var total = range.max - range.min + 1;
-	var excl = countExcludedInRange(range.min, range.max);
-	if (total - excl <= 0) {
-		alert('范围 ' + range.min + ' ~ ' + range.max + ' 内的数字都不可抽取。');
 		return;
 	}
 
