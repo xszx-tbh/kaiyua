@@ -201,7 +201,7 @@
 function $(id) { return document.getElementById(id); }
 
 /* ==================== 状态 ==================== */
-var weightMap   = new Map();   // 学号 -> 权重（权重决定最早可抽轮次）
+var weightMap   = new Map();   // 学号 -> 权重
 var drawnSet    = new Set();   // 本周期内已抽中的数字
 var cycleCount  = 0;           // 当前周期已抽取的次数
 var rolling     = false;
@@ -212,50 +212,41 @@ var manualMode  = false;
 var timeoutMs   = 700;
 var avoidRepeat = true;
 var POOL_LIMIT  = 200000;      // 范围内数字个数不超过此值时建池，绝对公平
-var WINDOW      = 15;          // 权重窗口大小：权重 w 的学号在 [w, w+WINDOW] 轮次内出现
+var W10_START   = 10;          // 权重10的学号最早出现的轮次
+var W10_END     = 25;          // 权重10的学号最晚出现的轮次
 
 /* ==================== 学号文件解析（学号 + 权重） ==================== */
-/* 每行格式：  学号 权重
-   例：  36 9
-         37 5
-   权重 w 表示该学号最早在第 w 轮可被抽到，最晚在第 w+15 轮必定出现。
-   也支持区间写法：2023001-2023050 5
-   未写权重时按行号作为默认权重。 */
 function parseWeightText(text) {
 	var map = new Map();
 	if (!text) return map;
 
-	// 全角数字转半角
 	text = text.replace(/[０-９]/g, function (ch) {
 		return String.fromCharCode(ch.charCodeAt(0) - 0xFEE0);
 	});
-	// 去 BOM
 	text = text.replace(/^\uFEFF/, '');
 
 	var lines = text.split(/\r?\n/);
-	var seq = 0;   // 行序号，作为缺省权重
+	var seq = 0;
 
 	for (var i = 0; i < lines.length; i++) {
 		var line = lines[i].trim();
 		if (!line) continue;
-		if (line.charAt(0) === '#' || line.slice(0, 2) === '//') continue;  // 注释行
+		if (line.charAt(0) === '#' || line.slice(0, 2) === '//') continue;
 
 		var toks = line.split(/[\s,，、;；|]+/).filter(function (t) { return t !== ''; });
 		if (!toks.length) continue;
 
 		var idTok = toks[0];
 		var weight = null;
-		// 第二个 token 为纯数字时视作权重
 		if (toks.length >= 2 && /^\d+(\.\d+)?$/.test(toks[1])) {
 			weight = parseFloat(toks[1]);
 		}
 
-		// 区间写法 2023001-2023050
 		var m = idTok.match(/^(\d+)\s*[-~至]\s*(\d+)$/);
 		if (m) {
 			var a = parseInt(m[1], 10), b = parseInt(m[2], 10);
 			if (a > b) { var t = a; a = b; b = t; }
-			if (b - a > 200000) continue;   // 防止误写导致卡死
+			if (b - a > 200000) continue;
 			for (var n = a; n <= b; n++) {
 				seq++;
 				map.set(n, weight === null ? seq : weight);
@@ -263,13 +254,11 @@ function parseWeightText(text) {
 			continue;
 		}
 
-		// 纯数字学号
 		if (/^\d+$/.test(idTok)) {
 			seq++;
 			var v = parseInt(idTok, 10);
 			if (!isNaN(v)) map.set(v, weight === null ? seq : weight);
 		}
-		// 其它格式（含字母的学号）无法与数字对应，忽略
 	}
 	return map;
 }
@@ -283,7 +272,6 @@ function applyExclude(text) {
 	updateNotes();
 }
 
-/* 自动读取同目录 学号.txt */
 function loadExclude() {
 	if (!window.fetch) { showManualPrompt(); return; }
 	fetch('学号.txt?t=' + Date.now(), { cache: 'no-store' })
@@ -299,7 +287,6 @@ function loadExclude() {
 		});
 }
 
-/* 仅在自动读取失败时，才出现一个极简的手动选择入口（不改动原页面其它内容） */
 function showManualPrompt() {
 	if (document.getElementById('exclude-manual')) return;
 	var notes = $('notes');
@@ -309,7 +296,7 @@ function showManualPrompt() {
 	div.style.cssText = 'max-width:540px;margin:1em 0;padding:8px 10px;' +
 		'background:#fff8e6;border-left:2px solid #fa0;font-size:14px;line-height:1.8;';
 	div.innerHTML = '无法自动读取同目录的“学号.txt”，请手动选择该文件' +
-		'（格式：每行“学号 权重”，权重表示该学号最早出现的轮次，最晚会晚15轮出现）：<br>' +
+		'（格式：每行“学号 权重”。权重10的学号会在第10-25次之间出现，其他权重越大越晚出现）：<br>' +
 		'<input type="file" id="exclude-file" accept=".txt,text/plain"> ' +
 		'<span id="exclude-manual-status" style="color:#060;"></span>';
 	notes.parentNode.insertBefore(div, notes.nextSibling);
@@ -344,71 +331,135 @@ function parseRange(str) {
 
 /* ==================== 抽取核心 ==================== */
 /* 规则：
-   1) 学号权重 w 表示该学号在 [w, w+WINDOW] 轮次内可被抽到；
-      在 w 之前不可抽，到达 w+WINDOW 时若仍未抽中则强制抽中。
-   2) 普通数字任何时候都可抽。
-   3) 开启“周期内不重复”时，一个周期内不重复；全部抽完后询问是否重置。
-   4) 关闭“周期内不重复”时，仍周期内不重复，但全部抽完后自动重置，循环抽取。 */
+   1) 权重10的学号：在 cycleCount+1 ∈ [10,25] 区间内进入可抽池，与普通数字混合随机；
+      若超过25轮仍未抽中，则强制抽中。
+   2) 普通数字（不在学号文件中的数字）：优先抽取。
+   3) 非10权重的学号：等普通数字全部抽完，且没有待抽的权重10学号后，
+      按权重升序抽取（权重越小越先抽，权重越大越晚）。
+   4) 关闭“周期内不重复”：抽完一轮后自动重置，循环抽取。 */
 function pickRandom(min, max) {
 	var total = max - min + 1;
 	if (total <= 0) return null;
-	var currentSeq = cycleCount + 1; // 本次抽取的序号
+	var currentSeq = cycleCount + 1;
 
-	// 1) 检查是否有学号到达截止轮次，必须强制抽中
-	var forced = null;
-	var forcedW = Infinity;
-	weightMap.forEach(function (w, v) {
-		if (v < min || v > max) return;
-		if (drawnSet.has(v)) return;
-		var deadline = w + WINDOW;
-		if (currentSeq >= deadline) {
-			if (w < forcedW) { forcedW = w; forced = v; }
-			else if (w === forcedW && Math.random() < 0.5) { forced = v; }
-		}
-	});
-	if (forced !== null) return forced;
+	// 收集范围内未抽中的学号信息
+	var pendingW10 = [];        // 权重10且未抽中
+	var pendingNormalWeights = []; // 非10权重且未抽中 {v, w}
+	var normalNumbers = [];     // 普通数字未抽中
 
-	// 2) 构建可抽集合
 	if (total <= POOL_LIMIT) {
-		var pool = [];
 		for (var n = min; n <= max; n++) {
 			if (drawnSet.has(n)) continue;
 			var w = weightMap.get(n);
-			if (w !== undefined) {
-				// 学号：只有当前序号 >= w 才可抽
-				if (currentSeq >= w) pool.push(n);
+			if (w === undefined) {
+				normalNumbers.push(n);
+			} else if (w === 10) {
+				pendingW10.push(n);
 			} else {
-				pool.push(n);
+				pendingNormalWeights.push({ v: n, w: w });
 			}
 		}
-		if (pool.length === 0) return null;
-		return pool[Math.floor(Math.random() * pool.length)];
+
+		// 1) 强制抽中：如果超过25轮仍有权重10未抽中
+		if (currentSeq > W10_END && pendingW10.length > 0) {
+			return pendingW10[Math.floor(Math.random() * pendingW10.length)];
+		}
+
+		// 2) 构建可抽池：普通数字 + 窗口内的权重10学号
+		var pool = normalNumbers.slice();
+		if (currentSeq >= W10_START && currentSeq <= W10_END) {
+			pool = pool.concat(pendingW10);
+		}
+
+		if (pool.length > 0) {
+			return pool[Math.floor(Math.random() * pool.length)];
+		}
+
+		// 3) 池子为空，说明普通数字已抽完，且窗口内没有可抽的权重10
+		// 若有未到窗口的权重10，不能抽非10权重，返回 null 让 nextNumber 快进
+		if (pendingW10.length > 0 && currentSeq < W10_START) {
+			return null;
+		}
+		if (pendingW10.length > 0 && currentSeq > W10_END) {
+			return pendingW10[Math.floor(Math.random() * pendingW10.length)];
+		}
+
+		// 4) 抽取非10权重中学号：找最小权重
+		if (pendingNormalWeights.length > 0) {
+			var minW = Infinity;
+			for (var i = 0; i < pendingNormalWeights.length; i++) {
+				if (pendingNormalWeights[i].w < minW) minW = pendingNormalWeights[i].w;
+			}
+			var cands = [];
+			for (var j = 0; j < pendingNormalWeights.length; j++) {
+				if (pendingNormalWeights[j].w === minW) cands.push(pendingNormalWeights[j].v);
+			}
+			return cands[Math.floor(Math.random() * cands.length)];
+		}
+
+		return null;
 	}
 
-	// 超大范围：拒绝采样
-	for (var i = 0; i < 5000; i++) {
+	// ===== 超大范围：拒绝采样 + 动态判断 =====
+	// 先尝试普通数字
+	for (var t = 0; t < 3000; t++) {
 		var r = min + Math.floor(Math.random() * total);
 		if (drawnSet.has(r)) continue;
-		var w = weightMap.get(r);
-		if (w !== undefined) {
-			if (currentSeq >= w) return r;
-			else continue;
-		} else {
-			return r;
+		var rw = weightMap.get(r);
+		if (rw === undefined) return r; // 普通数字优先
+	}
+
+	// 再尝试窗口内的权重10
+	if (currentSeq >= W10_START && currentSeq <= W10_END) {
+		for (var t2 = 0; t2 < 1000; t2++) {
+			var r2 = min + Math.floor(Math.random() * total);
+			if (drawnSet.has(r2)) continue;
+			if (weightMap.get(r2) === 10) return r2;
 		}
 	}
 
-	// 采样失败时，尝试找一个普通数字
-	for (var k = 0; k < 1000; k++) {
-		var r2 = min + Math.floor(Math.random() * total);
-		if (!drawnSet.has(r2) && !weightMap.has(r2)) return r2;
-	}
-	// 最后尝试可抽学号
-	var candidates = [];
+	// 检查是否还有未抽中的权重10，且当前未到窗口开始
+	var hasPendingW10 = false;
 	weightMap.forEach(function (w, v) {
-		if (v >= min && v <= max && !drawnSet.has(v) && currentSeq >= w) candidates.push(v);
+		if (v >= min && v <= max && w === 10 && !drawnSet.has(v)) hasPendingW10 = true;
 	});
-	if (candidates.length) return candidates[Math.floor(Math.random() * candidates.length)];
+	if (hasPendingW10 && currentSeq < W10_START) {
+		return null; // 让 nextNumber 快进
+	}
+
+	// 检查是否还有普通数字（通过抽样判断）
+	var hasNormal = false;
+	for (var t3 = 0; t3 < 1000; t3++) {
+		var r3 = min + Math.floor(Math.random() * total);
+		if (!drawnSet.has(r3) && !weightMap.has(r3)) { hasNormal = true; break; }
+	}
+	if (hasNormal) {
+		for (var t4 = 0; t4 < 1000; t4++) {
+			var r4 = min + Math.floor(Math.random() * total);
+			if (!drawnSet.has(r4) && !weightMap.has(r4)) return r4;
+		}
+	}
+
+	// 强制抽中超过25轮仍未抽中的权重10
+	if (currentSeq > W10_END) {
+		var forced = [];
+		weightMap.forEach(function (w, v) {
+			if (v >= min && v <= max && w === 10 && !drawnSet.has(v)) forced.push(v);
+		});
+		if (forced.length) return forced[Math.floor(Math.random() * forced.length)];
+	}
+
+	// 抽取非10权重中学号最小者
+	var minW2 = Infinity;
+	var cands2 = [];
+	weightMap.forEach(function (w, v) {
+		if (v >= min && v <= max && w !== 10 && !drawnSet.has(v)) {
+			if (w < minW2) { minW2 = w; cands2 = [v]; }
+			else if (w === minW2) cands2.push(v);
+		}
+	});
+	if (cands2.length) return cands2[Math.floor(Math.random() * cands2.length)];
+
 	return null;
 }
 
@@ -416,16 +467,13 @@ function nextNumber(min, max) {
 	var n = pickRandom(min, max);
 	if (n !== null) return n;
 
-	// 检查是否是因为学号未到权重轮次而导致无数字可抽
-	var minW = Infinity;
+	// 检查是否有未抽中的权重10学号，且当前轮次未到窗口开始
+	var hasPendingW10 = false;
 	weightMap.forEach(function (w, v) {
-		if (v >= min && v <= max && !drawnSet.has(v)) {
-			if (w < minW) minW = w;
-		}
+		if (v >= min && v <= max && w === 10 && !drawnSet.has(v)) hasPendingW10 = true;
 	});
-	if (minW !== Infinity && (cycleCount + 1) < minW) {
-		// 将轮次推进到最小权重，使下一次抽取时学号刚好可抽
-		cycleCount = minW - 1;
+	if (hasPendingW10 && (cycleCount + 1) < W10_START) {
+		cycleCount = W10_START - 1;
 		return nextNumber(min, max);
 	}
 
@@ -513,7 +561,7 @@ function stopRoll() {
 	updateNotes();
 }
 
-/* 声音：优先播放原 audio，失败则用 WebAudio 合成一声“叮” */
+/* 声音 */
 var audioCtx = null;
 function beep() {
 	try {
@@ -608,7 +656,6 @@ function motionHandler(e) {
 	}
 }
 
-/* 背景图片（原页面内联 readImage 的实现） */
 window.readImage = function (inp) {
 	var f = inp.files && inp.files[0];
 	if (!f) return;
@@ -626,11 +673,8 @@ window.readImage = function (inp) {
 
 /* ==================== 初始化 ==================== */
 function init() {
-
-	/* 学号文件：自动读取，失败才给手动入口 */
 	loadExclude();
 
-	/* 抽取 */
 	$('btn').addEventListener('click', toggleRoll);
 
 	document.addEventListener('keydown', function (e) {
@@ -650,7 +694,6 @@ function init() {
 		}
 	});
 
-	/* 时延 */
 	var settime = $('settime');
 	timeoutMs = parseInt(settime.value, 10) || 700;
 	$('time').textContent = (timeoutMs / 1000).toFixed(2);
@@ -661,13 +704,11 @@ function init() {
 		timeoutMs = parseInt(this.value, 10) || 700;
 	});
 
-	/* 手动 */
 	$('manual').addEventListener('change', function () {
 		manualMode = this.checked;
 		$('manualtips').style.display = manualMode ? 'inline' : 'none';
 	});
 
-	/* 颜色 */
 	$('bc').addEventListener('input', function () {
 		$('out').style.backgroundColor = this.value;
 	});
@@ -678,7 +719,6 @@ function init() {
 		if (!rolling) $('out').style.color = this.value;
 	});
 
-	/* 周期内不重复 */
 	var rep = $('repeat');
 	rep.checked = true;
 	rep.addEventListener('change', function () {
@@ -693,18 +733,15 @@ function init() {
 		updateNotes();
 	});
 
-	/* 显示已抽取的数字 */
 	$('note').addEventListener('change', function () {
 		$('notes').style.display = this.checked ? 'block' : 'none';
 	});
 
-	/* 清除背景图片 */
 	$('delimage').addEventListener('click', function () {
 		$('out').style.backgroundImage = 'none';
 		this.style.display = 'none';
 	});
 
-	/* 全屏提示文字 */
 	$('boxbtn').addEventListener('change', function () {
 		$('box').style.display = this.checked ? 'block' : 'none';
 		if (!this.checked) $('tips').value = '';
@@ -719,7 +756,6 @@ function init() {
 		$('t').style.fontSize = this.value + 'px';
 	});
 
-	/* 全屏 */
 	$('btn-full').addEventListener('click', toggleFullscreen);
 	$('btn-full2').addEventListener('click', function () {
 		if ($('sy').checked) playSound();
@@ -733,7 +769,6 @@ function init() {
 		document.addEventListener(ev, updateT, false);
 	});
 
-	/* 初始 */
 	$('out').textContent = '0';
 	applyTPosition();
 	updateNotes();
