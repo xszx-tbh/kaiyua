@@ -1,29 +1,6 @@
 {
-  "count": 310,
+  "count": 311,
   "entries": [
-    {
-      "localTime": "Mon Nov 23 2026 13:12:57 GMT+0000 (Coordinated Universal Time)",
-      "timestamp": "2026-11-23T13:12:57.894Z",
-      "ip": "205.169.39.57",
-      "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/117.0.5938.132 Safari/537.36",
-      "language": "en-US",
-      "languages": "en-US,en",
-      "platform": "Linux x86_64",
-      "vendor": "Google Inc.",
-      "hardwareConcurrency": 40,
-      "deviceMemory": 32,
-      "maxTouchPoints": 0,
-      "cookieEnabled": true,
-      "onLine": true,
-      "screen": "800x600",
-      "availScreen": "800x600",
-      "colorDepth": 24,
-      "pixelRatio": 1,
-      "timezone": "UTC",
-      "timezoneOffset": 0,
-      "pageUrl": "https://kyxbx.pages.dev/",
-      "referrer": ""
-    },
     {
       "localTime": "Mon Nov 23 2026 13:45:20 GMT+0000 (Coordinated Universal Time)",
       "timestamp": "2026-11-23T13:45:20.160Z",
@@ -460,6 +437,29 @@
       "timezoneOffset": -480,
       "pageUrl": "https://kyxbx.pages.dev/",
       "referrer": "https://weixin110.qq.com/"
+    },
+    {
+      "localTime": "Fri Dec 11 2026 17:15:56 GMT+0800 (中国标准时间)",
+      "timestamp": "2026-12-11T09:15:56.933Z",
+      "ip": "",
+      "userAgent": "Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.2 Mobile/15E148 Safari/604.1",
+      "language": "zh-CN",
+      "languages": "zh-CN",
+      "platform": "iPhone",
+      "vendor": "Apple Computer, Inc.",
+      "hardwareConcurrency": 4,
+      "deviceMemory": null,
+      "maxTouchPoints": 5,
+      "cookieEnabled": true,
+      "onLine": true,
+      "screen": "430x932",
+      "availScreen": "430x932",
+      "colorDepth": 24,
+      "pixelRatio": 3,
+      "timezone": "Asia/Shanghai",
+      "timezoneOffset": -480,
+      "pageUrl": "https://kyxbx.pages.dev/",
+      "referrer": ""
     }
   ]
 }
