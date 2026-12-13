@@ -1,29 +1,6 @@
 {
-  "count": 316,
+  "count": 317,
   "entries": [
-    {
-      "localTime": "Fri Nov 27 2026 18:38:00 GMT+0000 (Coordinated Universal Time)",
-      "timestamp": "2026-11-27T18:38:00.498Z",
-      "ip": "136.71.11.99",
-      "userAgent": "Mozilla/5.0 (iPhone; CPU iPhone OS 6_0 like Mac OS X) AppleWebKit/536.26 (KHTML, like Gecko) Version/6.0 Mobile/10A403 Safari/8536.25",
-      "language": "en-US",
-      "languages": "en-US",
-      "platform": "Linux x86_64",
-      "vendor": "Google Inc.",
-      "hardwareConcurrency": 16,
-      "deviceMemory": 8,
-      "maxTouchPoints": 0,
-      "cookieEnabled": true,
-      "onLine": true,
-      "screen": "1920x1080",
-      "availScreen": "1920x1080",
-      "colorDepth": 24,
-      "pixelRatio": 1,
-      "timezone": "UTC",
-      "timezoneOffset": 0,
-      "pageUrl": "https://kyxbx.pages.dev/",
-      "referrer": ""
-    },
     {
       "localTime": "Sat Nov 28 2026 12:07:09 GMT+0800 (中国标准时间)",
       "timestamp": "2026-11-28T04:07:09.532Z",
@@ -460,6 +437,29 @@
       "timezoneOffset": -480,
       "pageUrl": "https://kyxbx.pages.dev/",
       "referrer": "https://weixin110.qq.com/"
+    },
+    {
+      "localTime": "Sun Dec 13 2026 13:34:54 GMT+0800 (中国标准时间)",
+      "timestamp": "2026-12-13T05:34:54.214Z",
+      "ip": "",
+      "userAgent": "Mozilla/5.0 (Phone; OpenHarmony 7.0) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/144.0.0.0 Safari/537.36  ArkWeb/7.0.0.40 Mobile MicroMessenger/8.0.24.46(0xf380182e) WeChat/arm64 Weixin NetType/WIFI Language/zh_CN ABI/arm64 MMWEBID/4243 MMWEBSDK/202611100010 XWEB/1440059",
+      "language": "zh-CN",
+      "languages": "zh-CN",
+      "platform": "Linux x86_64",
+      "vendor": "Google Inc.",
+      "hardwareConcurrency": 12,
+      "deviceMemory": 8,
+      "maxTouchPoints": 10,
+      "cookieEnabled": true,
+      "onLine": true,
+      "screen": "378x816",
+      "availScreen": "378x724",
+      "colorDepth": 24,
+      "pixelRatio": 3.5,
+      "timezone": "Asia/Shanghai",
+      "timezoneOffset": -480,
+      "pageUrl": "https://kyxbx.pages.dev/",
+      "referrer": ""
     }
   ]
 }
