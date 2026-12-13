@@ -1,0 +1,531 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>迷你浏览器 · iframe 嵌套</title>
+<style>
+  :root {
+    --bg: #15161a;
+    --line: #3b3f4a;
+    --text: #e8eaf0;
+    --muted: #9aa0ad;
+    --accent: #5b8cff;
+  }
+
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+
+  body {
+    margin: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    background: var(--bg);
+    color: var(--text);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, "PingFang SC", "Microsoft YaHei", sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* ---------- 顶部工具栏 ---------- */
+  .topbar {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 12px;
+    background: linear-gradient(180deg, #2b2e37, #23252c);
+    border-bottom: 1px solid var(--line);
+  }
+  .nav-group { display: flex; gap: 2px; flex: none; }
+
+  button {
+    font: inherit;
+    color: inherit;
+    border: 0;
+    background: transparent;
+    cursor: pointer;
+    width: 34px;
+    height: 34px;
+    border-radius: 9px;
+    display: grid;
+    place-items: center;
+    font-size: 15px;
+    line-height: 1;
+    transition: background .15s;
+  }
+  button:hover:not(:disabled) { background: rgba(255,255,255,.09); }
+  button:active:not(:disabled) { background: rgba(255,255,255,.16); }
+  button:disabled { opacity: .28; cursor: default; }
+
+  .addr { flex: 1; min-width: 0; }
+  .addr input {
+    width: 100%;
+    height: 34px;
+    padding: 0 14px;
+    border-radius: 999px;
+    border: 1px solid var(--line);
+    background: #17181d;
+    color: var(--text);
+    font-size: 13.5px;
+    outline: none;
+    transition: border-color .15s, box-shadow .15s;
+  }
+  .addr input::placeholder { color: #6b7280; }
+  .addr input:focus {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px rgba(91,140,255,.18);
+  }
+
+  /* ---------- 舞台 ---------- */
+  .stage {
+    position: relative;
+    flex: 1;
+    min-height: 0;
+    overflow: hidden;
+    background-color: #14151a;
+    background-image:
+      linear-gradient(rgba(255,255,255,.035) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(255,255,255,.035) 1px, transparent 1px);
+    background-size: 32px 32px, 32px 32px;
+  }
+
+  /* ---------- 窗口 ---------- */
+  .window {
+    position: absolute;
+    display: flex;
+    flex-direction: column;
+    background: #1d1f25;
+    border: 1px solid #40444f;
+    border-radius: 12px;
+    overflow: hidden;
+    box-shadow: 0 24px 60px rgba(0,0,0,.55), 0 2px 8px rgba(0,0,0,.4);
+  }
+  .window.maximized {
+    left: 0 !important;
+    top: 0 !important;
+    width: 100% !important;
+    height: 100% !important;
+    border-radius: 0;
+    border-color: transparent;
+    box-shadow: none;
+  }
+
+  .titlebar {
+    flex: none;
+    height: 36px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 0 12px;
+    background: linear-gradient(180deg, #343842, #292c34);
+    border-bottom: 1px solid var(--line);
+    cursor: grab;
+    user-select: none;
+    touch-action: none;
+  }
+  .titlebar:active { cursor: grabbing; }
+
+  .app-icon {
+    flex: none;
+    width: 12px; height: 12px;
+    border-radius: 3px;
+    background: linear-gradient(135deg, #5b8cff, #9b6bff);
+  }
+  .title {
+    font-size: 12.5px;
+    color: var(--muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .hint {
+    margin-left: auto;
+    font-size: 11px;
+    color: #6c7280;
+    white-space: nowrap;
+  }
+
+  /* ---------- 内容区 ---------- */
+  .frame-wrap {
+    position: relative;
+    flex: 1;
+    min-height: 0;
+    background: #fff;
+  }
+  .frame-wrap iframe {
+    display: block;
+    width: 100%;
+    height: 100%;
+    border: 0;
+    background: #fff;
+  }
+
+  /* ---------- 缩放手柄 ---------- */
+  .rh { position: absolute; z-index: 6; touch-action: none; }
+
+  .rh.n, .rh.s { left: 12px; right: 12px; height: 8px; cursor: ns-resize; }
+  .rh.n { top: 0; }
+  .rh.s { bottom: 0; }
+
+  .rh.w, .rh.e { top: 12px; bottom: 12px; width: 8px; cursor: ew-resize; }
+  .rh.w { left: 0; }
+  .rh.e { right: 0; }
+
+  .rh.nw, .rh.ne, .rh.sw, .rh.se { width: 16px; height: 16px; }
+  .rh.nw { top: 0; left: 0; cursor: nwse-resize; }
+  .rh.ne { top: 0; right: 0; cursor: nesw-resize; }
+  .rh.sw { bottom: 0; left: 0; cursor: nesw-resize; }
+  .rh.se { bottom: 0; right: 0; cursor: nwse-resize; }
+
+  /* 右下角的小三角提示，暗示可缩放 */
+  .rh.se::after {
+    content: "";
+    position: absolute;
+    right: 3px; bottom: 3px;
+    width: 9px; height: 9px;
+    border-right: 2px solid rgba(0,0,0,.3);
+    border-bottom: 2px solid rgba(0,0,0,.3);
+    border-radius: 0 0 3px 0;
+    pointer-events: none;
+  }
+  .window.maximized .rh { display: none; }
+
+  /* 拖拽时让 iframe 不吞鼠标事件 */
+  body.dragging iframe { pointer-events: none; }
+  body.dragging { user-select: none; }
+
+  /* ---------- 底部提示 ---------- */
+  .tips {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 9px 14px;
+    font-size: 12.5px;
+    line-height: 1.5;
+    color: #b9bfcc;
+    background: #1b1d23;
+    border-top: 1px solid var(--line);
+  }
+  .tips[hidden] { display: none; }
+  .tips a { color: var(--accent); text-decoration: none; }
+  .tips a:hover { text-decoration: underline; }
+  .tips-close {
+    margin-left: auto;
+    flex: none;
+    width: 26px; height: 26px;
+    border-radius: 7px;
+    font-size: 16px;
+    color: var(--muted);
+  }
+
+  @media (max-width: 640px) {
+    .hint { display: none; }
+  }
+</style>
+</head>
+<body>
+
+  <header class="topbar">
+    <div class="nav-group">
+      <button id="back" title="后退" disabled>←</button>
+      <button id="forward" title="前进" disabled>→</button>
+      <button id="reload" title="刷新">⟳</button>
+      <button id="home" title="回到主页">⌂</button>
+    </div>
+
+    <form class="addr" id="addrForm" autocomplete="off">
+      <input id="addr" type="text" spellcheck="false"
+             placeholder="输入网址后回车，例如 example.com" />
+    </form>
+
+    <div class="nav-group">
+      <button id="toggleMax" title="最大化 / 还原">⤢</button>
+    </div>
+  </header>
+
+  <main class="stage" id="stage">
+    <div class="window" id="window">
+      <div class="titlebar" id="titlebar">
+        <span class="app-icon"></span>
+        <span class="title" id="winTitle">新窗口</span>
+        <span class="hint">拖动标题栏移动 · 拖动边框调整大小</span>
+      </div>
+
+      <div class="frame-wrap">
+        <iframe id="frame" src="about:blank" title="网页预览"></iframe>
+
+        <div class="rh n"  data-dir="n"></div>
+        <div class="rh s"  data-dir="s"></div>
+        <div class="rh w"  data-dir="w"></div>
+        <div class="rh e"  data-dir="e"></div>
+        <div class="rh nw" data-dir="nw"></div>
+        <div class="rh ne" data-dir="ne"></div>
+        <div class="rh sw" data-dir="sw"></div>
+        <div class="rh se" data-dir="se"></div>
+      </div>
+    </div>
+  </main>
+
+  <div class="tips" id="tips">
+    <span>
+      💡 部分网站（Google、百度、GitHub 等）通过 <code>X-Frame-Options</code> / CSP 禁止被嵌入，显示空白属正常现象。
+      可以试试
+      <a href="#" data-url="https://example.com">example.com</a> 或
+      <a href="#" data-url="https://info.cern.ch">info.cern.ch</a>
+    </span>
+    <button class="tips-close" id="tipsClose" title="关闭提示">×</button>
+  </div>
+
+<script>
+(function () {
+  'use strict';
+
+  /* ============ 配置 ============ */
+  const HOME  = 'https://example.com';
+  const MIN_W = 280;   // 窗口最小宽度
+  const MIN_H = 200;   // 窗口最小高度
+
+  /* ============ 元素 ============ */
+  const stage     = document.getElementById('stage');
+  const win       = document.getElementById('window');
+  const frame     = document.getElementById('frame');
+  const addr      = document.getElementById('addr');
+  const addrForm  = document.getElementById('addrForm');
+  const winTitle  = document.getElementById('winTitle');
+  const titlebar  = document.getElementById('titlebar');
+  const btnBack   = document.getElementById('back');
+  const btnFwd    = document.getElementById('forward');
+  const btnReload = document.getElementById('reload');
+  const btnHome   = document.getElementById('home');
+  const btnMax    = document.getElementById('toggleMax');
+  const tips      = document.getElementById('tips');
+  const tipsClose = document.getElementById('tipsClose');
+
+  /* ============ 窗口几何 ============ */
+  let geom = { x: 0, y: 0, w: 0, h: 0 };
+  let maximized = false;
+  let savedGeom = null;
+
+  const stageW = () => stage.clientWidth;
+  const stageH = () => stage.clientHeight;
+
+  function applyGeom(g) {
+    geom = {
+      x: Math.round(g.x), y: Math.round(g.y),
+      w: Math.round(g.w), h: Math.round(g.h)
+    };
+    win.style.left   = geom.x + 'px';
+    win.style.top    = geom.y + 'px';
+    win.style.width  = geom.w + 'px';
+    win.style.height = geom.h + 'px';
+  }
+
+  function initialGeom() {
+    const W = stageW(), H = stageH();
+    const w = Math.min(Math.max(420, Math.round(W * 0.82)), W);
+    const h = Math.min(Math.max(300, Math.round(H * 0.84)), H);
+    return { x: (W - w) / 2, y: (H - h) / 2, w, h };
+  }
+
+  function fitInside(g) {
+    const W = stageW(), H = stageH();
+    const w = Math.min(g.w, W);
+    const h = Math.min(g.h, H);
+    return {
+      x: Math.max(0, Math.min(g.x, W - w)),
+      y: Math.max(0, Math.min(g.y, H - h)),
+      w, h
+    };
+  }
+
+  /* ============ 拖动 / 缩放 ============ */
+  let drag = null;
+
+  function beginDrag(e, mode, dir) {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    drag = { mode, dir, sx: e.clientX, sy: e.clientY, g: Object.assign({}, geom) };
+    document.body.classList.add('dragging');
+    e.preventDefault();
+  }
+
+  titlebar.addEventListener('pointerdown', function (e) {
+    if (maximized) return;
+    if (e.target.closest('button, a')) return;
+    beginDrag(e, 'move');
+  });
+
+  document.querySelectorAll('.rh').forEach(function (handle) {
+    handle.addEventListener('pointerdown', function (e) {
+      if (maximized) return;
+      e.stopPropagation();
+      beginDrag(e, 'resize', handle.dataset.dir);
+    });
+  });
+
+  document.addEventListener('pointermove', function (e) {
+    if (!drag) return;
+
+    const dx = e.clientX - drag.sx;
+    const dy = e.clientY - drag.sy;
+    const W  = stageW(), H = stageH();
+    const g  = drag.g;
+
+    if (drag.mode === 'move') {
+      applyGeom({
+        x: Math.max(0, Math.min(g.x + dx, W - g.w)),
+        y: Math.max(0, Math.min(g.y + dy, H - g.h)),
+        w: g.w,
+        h: g.h
+      });
+      return;
+    }
+
+    const right  = g.x + g.w;
+    const bottom = g.y + g.h;
+    let x = g.x, y = g.y, w = g.w, h = g.h;
+
+    if (drag.dir.indexOf('e') !== -1) w = Math.min(Math.max(MIN_W, g.w + dx), W - g.x);
+    if (drag.dir.indexOf('s') !== -1) h = Math.min(Math.max(MIN_H, g.h + dy), H - g.y);
+
+    if (drag.dir.indexOf('w') !== -1) {
+      x = Math.max(0, Math.min(g.x + dx, right - MIN_W));
+      w = right - x;
+    }
+    if (drag.dir.indexOf('n') !== -1) {
+      y = Math.max(0, Math.min(g.y + dy, bottom - MIN_H));
+      h = bottom - y;
+    }
+
+    applyGeom({ x: x, y: y, w: w, h: h });
+  });
+
+  function endDrag() {
+    if (!drag) return;
+    drag = null;
+    document.body.classList.remove('dragging');
+  }
+  document.addEventListener('pointerup', endDrag);
+  document.addEventListener('pointercancel', endDrag);
+
+  /* ============ 最大化 / 还原 ============ */
+  btnMax.addEventListener('click', function () {
+    if (!maximized) {
+      savedGeom = Object.assign({}, geom);
+      maximized = true;
+      win.classList.add('maximized');
+    } else {
+      maximized = false;
+      win.classList.remove('maximized');
+      applyGeom(fitInside(savedGeom || initialGeom()));
+    }
+  });
+
+  window.addEventListener('resize', function () {
+    if (maximized) return;
+    applyGeom(fitInside(geom));
+  });
+
+  /* ============ 地址解析 ============ */
+  function normalize(raw) {
+    const u = (raw || '').trim();
+    if (!u) return '';
+    // localhost / IP 默认用 http
+    if (/^(localhost|127\.0\.0\.1|\d{1,3}(\.\d{1,3}){3})(:\d+)?([\/?#]|$)/i.test(u)) {
+      return 'http://' + u;
+    }
+    // 已带协议
+    if (/^[a-z][a-z0-9+.\-]*:/i.test(u)) return u;
+    return 'https://' + u;
+  }
+
+  function pretty(url) {
+    try {
+      const u = new URL(url);
+      let s = u.hostname + (u.pathname === '/' ? '' : u.pathname);
+      if (u.search) s += u.search;
+      return s || url;
+    } catch (err) {
+      return url;
+    }
+  }
+
+  /* ============ 导航 ============ */
+  const stack = [];
+  let cursor = -1;
+
+  function syncNav() {
+    btnBack.disabled = cursor <= 0;
+    btnFwd.disabled  = cursor >= stack.length - 1;
+  }
+
+  function reloadFrame() {
+    const cur = frame.getAttribute('src') || 'about:blank';
+    if (cur === 'about:blank') return;
+    // 先切到空白再切回来，确保一定重新加载
+    frame.setAttribute('src', 'about:blank');
+    setTimeout(function () { frame.setAttribute('src', cur); }, 40);
+  }
+
+  function navigate(input, pushHistory) {
+    if (pushHistory === undefined) pushHistory = true;
+
+    const url = normalize(input);
+    if (!url) return;
+
+    if (pushHistory) {
+      stack.length = cursor + 1;
+      stack.push(url);
+      cursor = stack.length - 1;
+    }
+
+    addr.value = url;
+    winTitle.textContent = pretty(url);
+
+    if (frame.getAttribute('src') === url) {
+      reloadFrame();
+    } else {
+      frame.setAttribute('src', url);
+    }
+    syncNav();
+  }
+
+  function goTo(index) {
+    if (index < 0 || index >= stack.length) return;
+    cursor = index;
+    navigate(stack[index], false);
+  }
+
+  addrForm.addEventListener('submit', function (e) {
+    e.preventDefault();
+    navigate(addr.value);
+    addr.blur();
+  });
+
+  btnBack.addEventListener('click', function () { goTo(cursor - 1); });
+  btnFwd.addEventListener('click',  function () { goTo(cursor + 1); });
+  btnReload.addEventListener('click', reloadFrame);
+  btnHome.addEventListener('click', function () { navigate(HOME); });
+
+  /* ============ 提示条 ============ */
+  tips.addEventListener('click', function (e) {
+    const a = e.target.closest('a[data-url]');
+    if (!a) return;
+    e.preventDefault();
+    navigate(a.dataset.url);
+  });
+  tipsClose.addEventListener('click', function () { tips.hidden = true; });
+
+  /* ============ 初始化 ============ */
+  applyGeom(initialGeom());
+  navigate(HOME);
+
+  // 窗口尺寸变化时（如旋转屏幕）重新收敛
+  window.addEventListener('orientationchange', function () {
+    if (!maximized) applyGeom(fitInside(geom));
+  });
+})();
+</script>
+</body>
+</html>
