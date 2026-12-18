@@ -1,29 +1,6 @@
 {
-  "count": 323,
+  "count": 324,
   "entries": [
-    {
-      "localTime": "Wed Dec 02 2026 21:40:14 GMT+0800 (中国标准时间)",
-      "timestamp": "2026-12-02T13:40:14.033Z",
-      "ip": "",
-      "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36 Edg/158.0.0.0",
-      "language": "zh-CN",
-      "languages": "zh-CN,en,en-GB,en-US",
-      "platform": "Win32",
-      "vendor": "Google Inc.",
-      "hardwareConcurrency": 12,
-      "deviceMemory": 16,
-      "maxTouchPoints": 20,
-      "cookieEnabled": true,
-      "onLine": true,
-      "screen": "1920x1080",
-      "availScreen": "1920x1040",
-      "colorDepth": 24,
-      "pixelRatio": 0.6666666865348816,
-      "timezone": "Asia/Shanghai",
-      "timezoneOffset": -480,
-      "pageUrl": "https://kyxbx.pages.dev/fike",
-      "referrer": ""
-    },
     {
       "localTime": "Thu Dec 03 2026 16:33:18 GMT+0800 (中国标准时间)",
       "timestamp": "2026-12-03T08:33:18.909Z",
@@ -459,6 +436,29 @@
       "timezone": "Asia/Shanghai",
       "timezoneOffset": -480,
       "pageUrl": "https://kyxbx.pages.dev/#trend",
+      "referrer": "https://weixin110.qq.com/"
+    },
+    {
+      "localTime": "Fri Dec 18 2026 22:02:05 GMT+0800 (中国标准时间)",
+      "timestamp": "2026-12-18T14:02:05.322Z",
+      "ip": "",
+      "userAgent": "Mozilla/5.0 (Linux; Android 15; PGP110 Build/AP3A.240617.008; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/156.0.8078.81 Mobile Safari/537.36 XWEB/1560063 MMWEBSDK/20260902 MMWEBID/1311 REV/a491b71853eadd599c6c0b0a7d1772aa50e2bf11 MicroMessenger/8.0.80.3220(0x28005055) WeChat/arm64 Weixin NetType/WIFI Language/zh_CN ABI/arm64",
+      "language": "zh-CN",
+      "languages": "zh-CN,en-US",
+      "platform": "Linux aarch64",
+      "vendor": "Google Inc.",
+      "hardwareConcurrency": 8,
+      "deviceMemory": 8,
+      "maxTouchPoints": 5,
+      "cookieEnabled": true,
+      "onLine": true,
+      "screen": "400x894",
+      "availScreen": "400x894",
+      "colorDepth": 24,
+      "pixelRatio": 2.700000047683716,
+      "timezone": "Asia/Shanghai",
+      "timezoneOffset": -480,
+      "pageUrl": "https://kyxbx.pages.dev/",
       "referrer": "https://weixin110.qq.com/"
     }
   ]
