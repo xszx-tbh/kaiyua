@@ -1,0 +1,805 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>家长留言</title>
+  <!-- MQTT.js 用于纯前端跨设备局域网/实时同步 -->
+  <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+      background-color: #e9ecf0;
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", "Microsoft YaHei", sans-serif;
+      display: flex;
+      justify-content: center;
+      height: 100dvh;
+      overflow: hidden;
+      color: #111;
+    }
+
+    /* 手机容器：在电脑上居中显示，手机上全屏 */
+    .phone-container {
+      width: 100%;
+      max-width: 430px;
+      height: 100%;
+      background: #f5f6f8;
+      display: flex;
+      flex-direction: column;
+      position: relative;
+      box-shadow: 0 0 24px rgba(0, 0, 0, 0.08);
+    }
+
+    /* 顶部状态栏 */
+    .status-bar {
+      height: 36px;
+      background: #f5f6f8;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 18px 0 22px;
+      font-size: 14px;
+      font-weight: 500;
+      color: #111;
+      flex-shrink: 0;
+      user-select: none;
+    }
+
+    .status-icons {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 12px;
+    }
+
+    .battery {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      font-size: 12px;
+    }
+
+    /* 导航栏 */
+    .nav-bar {
+      height: 48px;
+      background: #f5f6f8;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 12px;
+      position: relative;
+      flex-shrink: 0;
+      border-bottom: 1px solid rgba(0, 0, 0, 0.03);
+    }
+
+    .back-btn {
+      width: 36px;
+      height: 36px;
+      display: flex;
+      align-items: center;
+      justify-content: flex-start;
+      padding-left: 6px;
+      cursor: pointer;
+    }
+
+    .back-btn svg {
+      width: 20px;
+      height: 20px;
+      stroke: #111;
+      stroke-width: 2;
+      fill: none;
+    }
+
+    .nav-title {
+      font-size: 17px;
+      font-weight: 600;
+      color: #000;
+      position: absolute;
+      left: 50%;
+      transform: translateX(-50%);
+      cursor: pointer;
+      padding: 4px 10px;
+      border-radius: 6px;
+    }
+
+    .nav-title:active {
+      background: rgba(0, 0, 0, 0.05);
+    }
+
+    /* 小程序胶囊按钮 */
+    .capsule {
+      width: 88px;
+      height: 32px;
+      border-radius: 16px;
+      border: 1px solid rgba(0, 0, 0, 0.08);
+      background: rgba(255, 255, 255, 0.75);
+      display: flex;
+      align-items: center;
+      justify-content: space-around;
+      padding: 0 6px;
+      cursor: pointer;
+    }
+
+    .capsule-divider {
+      width: 1px;
+      height: 18px;
+      background: rgba(0, 0, 0, 0.1);
+    }
+
+    /* 聊天记录区 */
+    .chat-area {
+      flex: 1;
+      overflow-y: auto;
+      padding: 0 12px 16px 12px;
+      background: #f5f6f8;
+      position: relative;
+      scroll-behavior: smooth;
+    }
+
+    .chat-area::-webkit-scrollbar {
+      display: none;
+    }
+
+    /* 单条消息行 */
+    .msg-row {
+      display: flex;
+      margin-top: 16px;
+      align-items: flex-start;
+      position: relative;
+    }
+
+    .msg-row.right {
+      justify-content: flex-end;
+    }
+
+    .msg-row.left {
+      justify-content: flex-start;
+    }
+
+    .avatar {
+      width: 42px;
+      height: 42px;
+      border-radius: 50%;
+      flex-shrink: 0;
+      overflow: hidden;
+      background: #fff;
+    }
+
+    .msg-content {
+      max-width: 72%;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .msg-row.right .msg-content {
+      align-items: flex-end;
+      margin-right: 10px;
+    }
+
+    .msg-row.left .msg-content {
+      align-items: flex-start;
+      margin-left: 10px;
+    }
+
+    .sender-meta {
+      font-size: 12px;
+      color: #8c9198;
+      margin-bottom: 6px;
+      line-height: 1.2;
+      font-weight: 400;
+    }
+
+    .bubble {
+      padding: 10px 14px;
+      border-radius: 18px;
+      font-size: 15.5px;
+      line-height: 1.45;
+      word-break: break-word;
+      position: relative;
+      max-width: 100%;
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.02);
+    }
+
+    .msg-row.right .bubble {
+      background: #1989fa;
+      color: #ffffff;
+      border-top-right-radius: 16px;
+    }
+
+    .msg-row.left .bubble {
+      background: #ffffff;
+      color: #111111;
+      border-top-left-radius: 16px;
+    }
+
+    .read-status {
+      font-size: 12px;
+      color: #9aa0a6;
+      margin-top: 6px;
+      display: flex;
+      align-items: center;
+      gap: 2px;
+    }
+
+    /* 右侧悬浮历史记录图标 */
+    .floating-history {
+      position: fixed;
+      /* 相对于容器定位 */
+      right: max(calc(50% - 215px + 4px), 4px);
+      top: 92px;
+      width: 42px;
+      height: 42px;
+      background: #e4e6eb;
+      border-radius: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      z-index: 20;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.06);
+    }
+
+    .floating-history svg {
+      width: 22px;
+      height: 22px;
+      fill: #333;
+    }
+
+    /* 底部输入栏 */
+    .input-bar {
+      background: #ffffff;
+      padding: 8px 12px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      border-top: 1px solid #eceef2;
+      flex-shrink: 0;
+    }
+
+    .mic-btn {
+      width: 32px;
+      height: 32px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+
+    .mic-btn svg {
+      width: 22px;
+      height: 22px;
+      stroke: #222;
+      fill: none;
+      stroke-width: 1.8;
+    }
+
+    .chat-input {
+      flex: 1;
+      height: 38px;
+      background: #ffffff;
+      border: none;
+      outline: none;
+      font-size: 15px;
+      color: #111;
+      padding: 0 4px;
+    }
+
+    .chat-input::placeholder {
+      color: #9aa0a6;
+    }
+
+    .send-btn {
+      background: #8c9096;
+      color: #ffffff;
+      border: none;
+      outline: none;
+      height: 34px;
+      padding: 0 14px;
+      border-radius: 17px;
+      font-size: 14.5px;
+      font-weight: 500;
+      cursor: pointer;
+      flex-shrink: 0;
+      transition: background 0.15s;
+    }
+
+    .send-btn.active {
+      background: #1989fa;
+    }
+
+    /* 身份/房间设置弹窗（隐藏式，不影响主界面） */
+    .modal-mask {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.35);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 100;
+    }
+
+    .modal-mask.show {
+      display: flex;
+    }
+
+    .modal-box {
+      width: 280px;
+      background: #fff;
+      border-radius: 12px;
+      padding: 18px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.15);
+      font-size: 14px;
+    }
+
+    .modal-box h3 {
+      font-size: 16px;
+      margin-bottom: 12px;
+      text-align: center;
+    }
+
+    .modal-row {
+      margin-bottom: 12px;
+    }
+
+    .modal-row label {
+      display: block;
+      color: #666;
+      font-size: 12px;
+      margin-bottom: 4px;
+    }
+
+    .modal-row input, .modal-row select {
+      width: 100%;
+      padding: 8px;
+      border: 1px solid #dcdfe6;
+      border-radius: 6px;
+      font-size: 14px;
+    }
+
+    .modal-actions {
+      display: flex;
+      gap: 10px;
+      margin-top: 16px;
+    }
+
+    .modal-actions button {
+      flex: 1;
+      padding: 8px 0;
+      border-radius: 6px;
+      border: none;
+      font-size: 14px;
+      cursor: pointer;
+    }
+
+    .btn-cancel {
+      background: #f0f2f5;
+      color: #333;
+    }
+
+    .btn-ok {
+      background: #1989fa;
+      color: #fff;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- 顶部悬浮历史记录图标 -->
+  <div class="floating-history" title="历史记录 / 刷新同步" onclick="scrollToBottom()">
+    <svg viewBox="0 0 24 24">
+      <path d="M12 4a8 8 0 1 1-7.4 5H2l3.5-3.5L9 9H6.7A6 6 0 1 0 12 6V4zm-1 4h2v5l3.5 2-1 1.7L11 14.5V8z"/>
+    </svg>
+  </div>
+
+  <div class="phone-container">
+    <!-- 状态栏 -->
+    <div class="status-bar">
+      <span id="statusTime">2:25</span>
+      <div class="status-icons">
+        <!-- 闹钟/蓝牙/5G/信号/电池 -->
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="#111"><path d="M12 20a8 8 0 1 1 0-16 8 8 0 0 1 0 16zm0-2a6 6 0 1 0 0-12 6 6 0 0 0 0 12zm1-9v4l3 2-1 1.7-4-2.5V9h2zM7 2L4 5l1.4 1.4L8.4 3.4 7 2zm10 0l-1.4 1.4 3 3L20 5l-3-3z"/></svg>
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="2"><path d="M6.5 6.5l11 11L12 23V1l5.5 5.5-11 11"/></svg>
+        <span style="font-size:10px;font-weight:700;">5G</span>
+        <svg width="14" height="12" viewBox="0 0 24 20" fill="#111"><rect x="2" y="14" width="3" height="5" rx="1"/><rect x="7" y="10" width="3" height="9" rx="1"/><rect x="12" y="6" width="3" height="13" rx="1"/><rect x="17" y="2" width="3" height="17" rx="1"/></svg>
+        <div class="battery">
+          <span>69%</span>
+          <svg width="22" height="12" viewBox="0 0 26 14"><rect x="1" y="1" width="21" height="12" rx="2.5" stroke="#111" stroke-width="1.2" fill="none"/><rect x="3" y="3" width="14" height="8" rx="1" fill="#111"/><rect x="23" y="4.5" width="2" height="5" rx="1" fill="#111"/></svg>
+        </div>
+      </div>
+    </div>
+
+    <!-- 导航栏 -->
+    <div class="nav-bar">
+      <div class="back-btn">
+        <svg viewBox="0 0 24 24"><polyline points="15 18 9 12 15 6"></polyline></svg>
+      </div>
+      <div class="nav-title" id="navTitle" title="点击设置身份/房间">家长留言</div>
+      <div class="capsule" title="点击设置身份/房间">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="#111"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>
+        <div class="capsule-divider"></div>
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="2"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2.5" fill="#111"/></svg>
+      </div>
+    </div>
+
+    <!-- 聊天消息列表 -->
+    <div class="chat-area" id="chatArea"></div>
+
+    <!-- 底部输入栏 -->
+    <div class="input-bar">
+      <div class="mic-btn">
+        <svg viewBox="0 0 24 24">
+          <rect x="9" y="3" width="6" height="11" rx="3"></rect>
+          <path d="M5 11a7 7 0 0 0 14 0"></path>
+          <line x1="12" y1="18" x2="12" y2="21"></line>
+          <line x1="8" y1="21" x2="16" y2="21"></line>
+        </svg>
+      </div>
+      <input type="text" class="chat-input" id="msgInput" placeholder="请输入留言" autocomplete="off" />
+      <button class="send-btn" id="sendBtn">发送</button>
+    </div>
+  </div>
+
+  <!-- 点击标题/胶囊弹出的设置框 -->
+  <div class="modal-mask" id="settingsModal">
+    <div class="modal-box">
+      <h3>聊天身份与房间设置</h3>
+      <div class="modal-row">
+        <label>当前设备身份（决定消息在左还是右）</label>
+        <select id="roleSelect">
+          <option value="mom">张洪滔妈妈（右侧蓝色气泡）</option>
+          <option value="child">张洪滔（左侧白色气泡）</option>
+        </select>
+      </div>
+      <div class="modal-row">
+        <label>局域网/同步房间号（两台设备填相同即可互通）</label>
+        <input type="text" id="roomInput" value="zhanghongtao_family" />
+      </div>
+      <div class="modal-actions">
+        <button class="btn-cancel" onclick="closeSettings()">取消</button>
+        <button class="btn-ok" onclick="saveSettings()">保存</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // ========== 1. 头像 SVG（1:1还原截图卡通头像） ==========
+    const MOM_AVATAR_SVG = `
+      <svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg">
+        <circle cx="50" cy="50" r="50" fill="#f7b6d2"/>
+        <!-- 头发后层 -->
+        <path d="M22 44 C20 22 34 14 50 14 C66 14 80 22 78 44 L80 72 C80 80 72 84 65 82 L35 82 C28 84 20 80 20 72 Z" fill="#1a1617"/>
+        <!-- 脖子与衣服 -->
+        <path d="M36 80 L50 90 L64 80 L74 90 L74 100 L26 100 L26 90 Z" fill="#f59e0b"/>
+        <path d="M42 78 L50 88 L58 78 Z" fill="#fff"/>
+        <!-- 脸 -->
+        <ellipse cx="50" cy="52" rx="21" ry="23" fill="#ffe1c9"/>
+        <!-- 刘海 -->
+        <path d="M28 45 C29 28 40 22 50 22 C60 22 71 28 72 45 C66 36 60 33 50 33 C40 33 34 36 28 45 Z" fill="#1a1617"/>
+        <!-- 眉毛 -->
+        <path d="M37 44 Q41 41 45 44" stroke="#1a1617" stroke-width="2" fill="none" stroke-linecap="round"/>
+        <path d="M55 44 Q59 41 63 44" stroke="#1a1617" stroke-width="2" fill="none" stroke-linecap="round"/>
+        <!-- 眼睛 -->
+        <ellipse cx="41" cy="50" rx="2.5" ry="3.2" fill="#1a1617"/>
+        <ellipse cx="59" cy="50" rx="2.5" ry="3.2" fill="#1a1617"/>
+        <!-- 腮红 -->
+        <ellipse cx="35" cy="56" rx="3.5" ry="2" fill="#fca5a5" opacity="0.6"/>
+        <ellipse cx="65" cy="56" rx="3.5" ry="2" fill="#fca5a5" opacity="0.6"/>
+        <!-- 嘴巴 -->
+        <path d="M44 61 Q50 68 56 61 Z" fill="#dc2626"/>
+        <path d="M45 61 Q50 63 55 61" stroke="#fff" stroke-width="2" fill="none"/>
+      </svg>`;
+
+    const CHILD_AVATAR_SVG = `
+      <svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg">
+        <circle cx="50" cy="50" r="50" fill="#8cc8f8"/>
+        <!-- 西装 -->
+        <path d="M20 100 C20 82 32 76 50 76 C68 76 80 82 80 100 Z" fill="#0f172a"/>
+        <path d="M42 76 L50 92 L58 76 Z" fill="#fff"/>
+        <path d="M48 80 L50 96 L52 80 Z" fill="#1e3a8a"/>
+        <!-- 脖子 -->
+        <rect x="43" y="68" width="14" height="12" rx="4" fill="#ffdfc4"/>
+        <!-- 耳朵 -->
+        <circle cx="27" cy="50" r="5" fill="#ffdfc4"/>
+        <circle cx="73" cy="50" r="5" fill="#ffdfc4"/>
+        <!-- 脸 -->
+        <ellipse cx="50" cy="48" rx="22" ry="25" fill="#ffdfc4"/>
+        <!-- 头发 -->
+        <path d="M27 44 C26 24 38 16 50 16 C62 16 74 24 73 44 C69 34 63 29 50 29 C37 29 31 34 27 44 Z" fill="#111827"/>
+        <!-- 眉毛 -->
+        <path d="M37 41 Q41 39 45 41" stroke="#111827" stroke-width="2" fill="none" stroke-linecap="round"/>
+        <path d="M55 41 Q59 39 63 41" stroke="#111827" stroke-width="2" fill="none" stroke-linecap="round"/>
+        <!-- 眼睛 -->
+        <circle cx="41" cy="47" r="2.6" fill="#111827"/>
+        <circle cx="59" cy="47" r="2.6" fill="#111827"/>
+        <!-- 鼻子/微笑 -->
+        <path d="M46 57 Q50 61 54 57" stroke="#b45309" stroke-width="2" fill="none" stroke-linecap="round"/>
+      </svg>`;
+
+    // ========== 2. 初始默认数据（与截图完全一致） ==========
+    const defaultMessages = [
+      {
+        id: 'm1',
+        side: 'right',
+        sender: '张洪滔妈妈',
+        time: '',
+        text: '粤AAU7848 银色',
+        read: true,
+        clippedAvatar: true
+      },
+      {
+        id: 'm2',
+        side: 'right',
+        sender: '张洪滔妈妈',
+        time: '11月27日 17:34',
+        text: '粤AAU7948 银色',
+        read: true
+      },
+      {
+        id: 'm3',
+        side: 'left',
+        sender: '张洪滔',
+        time: '12月08日 22:30',
+        text: '能买一些干燥剂吗，衣服不干，想放到衣柜'
+      },
+      {
+        id: 'm4',
+        side: 'right',
+        sender: '张洪滔妈妈',
+        time: '12月08日 22:39',
+        text: '衣服不干，干燥剂也没用啊',
+        read: true
+      },
+      {
+        id: 'm5',
+        side: 'right',
+        sender: '张洪滔妈妈',
+        time: '12月08日 22:39',
+        text: '我帮你买多件校服',
+        read: true
+      },
+      {
+        id: 'm6',
+        side: 'left',
+        sender: '张洪滔',
+        time: '12月09日 12:57',
+        text: '不用买校服'
+      },
+      {
+        id: 'm7',
+        side: 'left',
+        sender: '张洪滔',
+        time: '12月09日 12:57',
+        text: '没位置凉'
+      }
+    ];
+
+    let messages = [...defaultMessages];
+    let currentRole = localStorage.getItem('chat_role') || 'mom'; // 'mom' | 'child'
+    let currentRoom = localStorage.getItem('chat_room') || 'zhanghongtao_family';
+    let mqttClient = null;
+    const bc = ('BroadcastChannel' in window) ? new BroadcastChannel('parent_leave_msg_channel') : null;
+
+    const chatArea = document.getElementById('chatArea');
+    const msgInput = document.getElementById('msgInput');
+    const sendBtn = document.getElementById('sendBtn');
+
+    // ========== 3. 渲染消息列表 ==========
+    function renderMessages() {
+      chatArea.innerHTML = '';
+      messages.forEach((msg) => {
+        const row = document.createElement('div');
+        row.className = `msg-row ${msg.side}`;
+
+        const avatarHtml = `
+          <div class="avatar">
+            ${msg.side === 'right' ? MOM_AVATAR_SVG : CHILD_AVATAR_SVG}
+          </div>
+        `;
+
+        const metaHtml = msg.time
+          ? `<div class="sender-meta">${escapeHtml(msg.sender)} ${escapeHtml(msg.time)}</div>`
+          : '';
+
+        const readHtml = msg.side === 'right'
+          ? `<div class="read-status">✓ 孩子已读</div>`
+          : '';
+
+        if (msg.side === 'right') {
+          row.innerHTML = `
+            <div class="msg-content">
+              ${metaHtml}
+              <div class="bubble">${escapeHtml(msg.text)}</div>
+              ${readHtml}
+            </div>
+            ${avatarHtml}
+          `;
+        } else {
+          row.innerHTML = `
+            ${avatarHtml}
+            <div class="msg-content">
+              ${metaHtml}
+              <div class="bubble">${escapeHtml(msg.text)}</div>
+            </div>
+          `;
+        }
+
+        chatArea.appendChild(row);
+      });
+
+      scrollToBottom();
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function scrollToBottom() {
+      requestAnimationFrame(() => {
+        chatArea.scrollTop = chatArea.scrollHeight;
+      });
+    }
+
+    // ========== 4. 发送消息逻辑 ==========
+    function formatNow() {
+      const d = new Date();
+      const m = String(d.getMonth() + 1).padStart(2, '0');
+      const day = String(d.getDate()).padStart(2, '0');
+      const hh = String(d.getHours()).padStart(2, '0');
+      const mm = String(d.getMinutes()).padStart(2, '0');
+      return `${m}月${day}日 ${hh}:${mm}`;
+    }
+
+    function sendMessage() {
+      const text = msgInput.value.trim();
+      if (!text) return;
+
+      const isMom = currentRole === 'mom';
+      const newMsg = {
+        id: 'm_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+        side: isMom ? 'right' : 'left',
+        sender: isMom ? '张洪滔妈妈' : '张洪滔',
+        time: formatNow(),
+        text: text,
+        read: isMom
+      };
+
+      messages.push(newMsg);
+      renderMessages();
+      msgInput.value = '';
+      updateSendBtnState();
+
+      // 广播给局域网内其他设备
+      broadcastMessage(newMsg);
+    }
+
+    // ========== 5. 局域网/实时多端同步（MQTT + BroadcastChannel） ==========
+    function broadcastMessage(msgObj) {
+      const payload = JSON.stringify({
+        room: currentRoom,
+        msg: msgObj
+      });
+
+      if (bc) {
+        bc.postMessage(payload);
+      }
+
+      if (mqttClient && mqttClient.connected) {
+        mqttClient.publish(`parent_chat/${currentRoom}`, payload);
+      }
+    }
+
+    function handleIncomingMessage(raw) {
+      try {
+        const data = typeof raw === 'string' ? JSON.parse(raw) : raw;
+        if (data.room !== currentRoom || !data.msg) return;
+        // 防止重复ID
+        if (messages.some(m => m.id === data.msg.id)) return;
+        messages.push(data.msg);
+        renderMessages();
+      } catch (e) {
+        console.warn('解析消息失败', e);
+      }
+    }
+
+    function initRealtimeSync() {
+      // 同设备多标签页同步
+      if (bc) {
+        bc.onmessage = (evt) => handleIncomingMessage(evt.data);
+      }
+
+      // 跨设备局域网/互联网 WebSocket 同步
+      if (window.mqtt) {
+        try {
+          const client = mqtt.connect('wss://broker.emqx.io:8084/mqtt', {
+            clientId: 'parent_msg_' + Math.random().toString(16).slice(2, 10),
+            keepalive: 30
+          });
+          mqttClient = client;
+
+          client.on('connect', () => {
+            client.subscribe(`parent_chat/${currentRoom}`);
+          });
+
+          client.on('message', (topic, payload) => {
+            handleIncomingMessage(payload.toString());
+          });
+        } catch (err) {
+          console.warn('MQTT连接初始化失败', err);
+        }
+      }
+    }
+
+    // ========== 6. 设置弹窗与交互 ==========
+    const settingsModal = document.getElementById('settingsModal');
+    const roleSelect = document.getElementById('roleSelect');
+    const roomInput = document.getElementById('roomInput');
+
+    function openSettings() {
+      roleSelect.value = currentRole;
+      roomInput.value = currentRoom;
+      settingsModal.classList.add('show');
+    }
+
+    function closeSettings() {
+      settingsModal.classList.remove('show');
+    }
+
+    function saveSettings() {
+      const oldRoom = currentRoom;
+      currentRole = roleSelect.value;
+      currentRoom = roomInput.value.trim() || 'zhanghongtao_family';
+
+      localStorage.setItem('chat_role', currentRole);
+      localStorage.setItem('chat_room', currentRoom);
+
+      if (mqttClient && mqttClient.connected && oldRoom !== currentRoom) {
+        mqttClient.unsubscribe(`parent_chat/${oldRoom}`);
+        mqttClient.subscribe(`parent_chat/${currentRoom}`);
+      }
+      closeSettings();
+    }
+
+    document.getElementById('navTitle').addEventListener('click', openSettings);
+    document.querySelector('.capsule').addEventListener('click', openSettings);
+
+    msgInput.addEventListener('input', updateSendBtnState);
+    msgInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') sendMessage();
+    });
+    sendBtn.addEventListener('click', sendMessage);
+
+    function updateSendBtnState() {
+      if (msgInput.value.trim().length > 0) {
+        sendBtn.classList.add('active');
+      } else {
+        sendBtn.classList.remove('active');
+      }
+    }
+
+    // 顶部状态栏时间同步当前时间
+    function updateClock() {
+      const now = new Date();
+      const hh = String(now.getHours()).padStart(2, '0');
+      const mm = String(now.getMinutes()).padStart(2, '0');
+      document.getElementById('statusTime').textContent = `${hh}:${mm}`;
+    }
+
+    // ========== 初始化 ==========
+    updateClock();
+    setInterval(updateClock, 30000);
+    renderMessages();
+    initRealtimeSync();
+  </script>
+</body>
+</html>
